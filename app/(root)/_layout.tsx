@@ -1,13 +1,13 @@
+import React from 'react';
+import { Stack } from 'expo-router';
+import { useSketchTheme } from '@/constants/theme';
 
-import React from 'react'
-import { Stack } from 'expo-router'
-
-const MainLayout = () => {
+export default function MainLayout() {
+  const { c } = useSketchTheme();
   return (
-    <Stack screenOptions={{ headerShown: false }}>
-  <Stack.Screen name="(sides)" /> 
-</Stack>
-  )
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.paper } }}>
+      <Stack.Screen name="(sides)" />
+      <Stack.Screen name="settings" options={{ animation: 'slide_from_right' }} />
+    </Stack>
+  );
 }
-
-export default MainLayout

@@ -1,10 +1,10 @@
 {
   "expo": {
-    "name": "Izorium TIme",
+    "name": "Izorium Time",
     "slug": "izzat_time",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/Izor.png",
+    "icon": "./assets/images/icon.png",
     "scheme": "izzattime",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
@@ -13,10 +13,9 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/images/Izor.png",
-        "backgroundImage": "./assets/images/Izor.png",
-        "monochromeImage": "./assets/images/Izor.png"
+        "foregroundImage": "./assets/images/adaptive-foreground.png",
+        "backgroundColor": "#FFF4A8",
+        "monochromeImage": "./assets/images/monochrome.png"
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
@@ -24,25 +23,50 @@
     },
     "web": {
       "output": "static",
-      "favicon": "./assets/images/Izor.png"
+      "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
       "expo-router",
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/Izor.png",
-          "imageWidth": 200,
+          "image": "./assets/images/splash.png",
+          "imageWidth": 180,
           "resizeMode": "contain",
-          "backgroundColor": "#ffffff",
+          "backgroundColor": "#FDFBF7",
           "dark": {
-            "backgroundColor": "#000000"
+            "image": "./assets/images/splash-dark.png",
+            "backgroundColor": "#1C1F2A"
           }
         }
       ],
       "expo-sqlite",
       "@react-native-community/datetimepicker",
-      "expo-background-task"
+      "expo-background-task",
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "Izorium Time shows events from your calendars next to your tasks."
+        }
+      ],
+      [
+        "react-native-android-widget",
+        {
+          "widgets": [
+            {
+              "name": "NextUp",
+              "label": "Next up",
+              "description": "Your live or next task, with a Focus button",
+              "minWidth": "180dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 3,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000
+            }
+          ]
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

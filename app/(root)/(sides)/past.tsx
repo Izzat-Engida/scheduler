@@ -1,202 +1,147 @@
-import React, { useMemo } from 'react';
-import { View, Text, StyleSheet, SectionList, Pressable } from 'react-native';
+import React, { useRef } from 'react';
+import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
+import Swipeable, { SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import dayjs from 'dayjs';
-import { useTaskStore } from '@/store/tasksStore';
-import { Ionicons } from '@expo/vector-icons';
-import Swipeable from "react-native-gesture-handler/ReanimatedSwipeable";
-import FloatingAddButton from '@/components/FloatingButton';
-import { COLORS, BRUTAL_SHADOW } from '@/constants/theme';
+import { SHAPE, TYPE, tagColor, useSketchTheme } from '@/constants/theme';
+import { Task, formatDuration, trackedSecondsFor, useTaskStore } from '@/store/tasksStore';
+import { useUiStore } from '@/store/uiStore';
+import { Doodle, Screen, Squiggle, T } from '@/components/sketch';
 
-const Past = () => {
-  const { tasks, deleteTask } = useTaskStore();
+function ArchiveRow({ task, tilt }: { task: Task; tilt: number }) {
+  const { c, dark } = useSketchTheme();
+  const logs = useTaskStore((s) => s.timeLogs);
+  const tags = useTaskStore((s) => s.tags);
+  const { openEditTask, deleteTask, restoreTasks } = useTaskStore.getState();
+  const showToast = useUiStore((s) => s.showToast);
+  const swipe = useRef<SwipeableMethods>(null);
+  const tag = tags.find((t) => t.id === task.tagId);
+  const planned = dayjs(task.end).diff(dayjs(task.start), 'minute');
+  const tracked = trackedSecondsFor(logs, task.id) / 60;
 
-  const sections = useMemo(() => {
-    const completedTasks = tasks
-      .filter(task => task.completed || dayjs(task.end).isBefore(dayjs()))
-      .sort((a, b) => dayjs(b.start).diff(dayjs(a.start)));
-
-    const groups = completedTasks.reduce((acc: any, task) => {
-      const date = dayjs(task.start).format('MMMM D, YYYY');
-      if (!acc[date]) acc[date] = [];
-      acc[date].push(task);
-      return acc;
-    }, {});
-
-    return Object.keys(groups).map(date => ({
-      title: date,
-      data: groups[date],
-    }));
-  }, [tasks]);
-
-  const renderRightActions = (id: number) => {
-    return (
-      <Pressable
-        style={styles.deleteSwipe}
-        onPress={() => deleteTask(id)}
-      >
-        <Ionicons name="trash-outline" size={20} color="#fff" />
-        <Text style={styles.deleteText}>Delete</Text>
-      </Pressable>
-    );
+  const remove = async () => {
+    swipe.current?.close();
+    const ids = await deleteTask(task.id, 'one');
+    showToast(`Deleted ${task.title}`, 'Undo', () => restoreTasks(ids));
   };
 
-  const renderItem = ({ item }: { item: any }) => (
-    <Swipeable renderRightActions={() => renderRightActions(item.id)}>
-      <View style={styles.taskCard}>
-        <View style={styles.iconContainer}>
-          <Ionicons name="checkmark-circle" size={26} color="#22C55E" />
-        </View>
-
-        <View style={styles.content}>
-          <Text style={styles.taskTitle}>{item.title}</Text>
-
-          <View style={styles.timeRow}>
-            <Ionicons name="time-outline" size={14} color="#9CA3AF" />
-            <Text style={styles.taskTime}>
-              {dayjs(item.start).format('h:mm A')} - {dayjs(item.end).format('h:mm A')}
-            </Text>
+  return (
+    <Swipeable
+      ref={swipe}
+      friction={2}
+      overshootRight={false}
+      renderRightActions={() => (
+        <Pressable onPress={remove} accessibilityRole="button" accessibilityLabel={`Delete ${task.title}`} style={styles.stampWrap}>
+          <View style={[styles.stamp, { borderColor: c.marker }]}>
+            <Text style={[TYPE.heading, { color: c.markerText }]}>Delete</Text>
           </View>
-
-          {item.location ? (
-            <View style={styles.metaRow}>
-              <Ionicons name="location-outline" size={14} color="#9CA3AF" />
-              <Text style={styles.metaText} numberOfLines={1}>
-                {item.location}
-              </Text>
+        </Pressable>
+      )}
+    >
+      <Pressable
+        onPress={() => openEditTask(task.id)}
+        accessibilityRole="button"
+        accessibilityLabel={`${task.title}, ${task.completed ? 'done' : 'missed'}, ${dayjs(task.start).format('h:mm A')} to ${dayjs(task.end).format('h:mm A')}`}
+        style={[styles.card, SHAPE.card, { backgroundColor: c.card, borderColor: c.ink, transform: [{ rotate: `${tilt}deg` }] }]}
+      >
+        {tag ? <View style={[styles.tagEdge, { backgroundColor: tagColor(tag.color, dark) }]} /> : null}
+        <View style={styles.status}>{task.completed ? <Doodle name="tick" color={c.marker} size={24} strokeWidth={3} /> : <Doodle name="close" color={c.inkFaded} size={18} />}</View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <T numberOfLines={2} style={!task.completed ? { color: c.inkFaded } : undefined}>
+            {task.title}
+          </T>
+          <T v="small" tone="faded">
+            {`${dayjs(task.start).format('h:mm')} – ${dayjs(task.end).format('h:mm A')}`}
+            {tracked >= 1 ? ` · planned ${formatDuration(planned)}, took ${formatDuration(tracked)}` : ''}
+          </T>
+          {task.location ? (
+            <View style={styles.meta}>
+              <Doodle name="pin" color={c.markerText} size={14} strokeWidth={2} />
+              <T v="small" tone="faded" numberOfLines={1}>
+                {task.location}
+              </T>
             </View>
           ) : null}
         </View>
-
-        <Ionicons name="chevron-forward" size={18} color="#D1D5DB" />
-      </View>
+        {!task.completed ? (
+          <T v="label" tone="marker">
+            missed
+          </T>
+        ) : null}
+      </Pressable>
     </Swipeable>
   );
+}
+
+export default function Archive() {
+  const { c } = useSketchTheme();
+  const tasks = useTaskStore((s) => s.tasks);
+  const now = dayjs();
+
+  const past = tasks.filter((t) => !t.isInbox && (dayjs(t.end).isBefore(now) || (t.completed && !dayjs(t.start).isAfter(now.endOf('day'))))).sort((a, b) => dayjs(b.start).diff(dayjs(a.start)));
+
+  const groups: Record<string, Task[]> = {};
+  past.forEach((t) => {
+    (groups[dayjs(t.start).format('YYYY-MM-DD')] ??= []).push(t);
+  });
+  const sections = Object.keys(groups).map((key) => {
+    const d = dayjs(key);
+    const title = d.isSame(now, 'day') ? 'Today' : d.isSame(now.subtract(1, 'day'), 'day') ? 'Yesterday' : d.format('ddd D MMMM');
+    const data = groups[key];
+    return { title, data, done: data.filter((t) => t.completed).length };
+  });
 
   return (
-    <View style={styles.container}>
+    <Screen>
       <SectionList
         sections={sections}
-        keyExtractor={(item) => item.id.toString()}
-        renderItem={renderItem}
-        renderSectionHeader={({ section: { title } }) => (
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>{title}</Text>
+        keyExtractor={(item) => String(item.id)}
+        contentContainerStyle={styles.content}
+        stickySectionHeadersEnabled={false}
+        ListHeaderComponent={
+          <View style={{ marginBottom: 6 }}>
+            <T v="label" tone="marker">
+              What you did
+            </T>
+            <View style={{ alignSelf: 'flex-start' }}>
+              <T v="display" accessibilityRole="header">
+                Archive
+              </T>
+              <Squiggle color={c.marker} width={130} />
+            </View>
+            <T v="small" tone="faded" style={{ marginTop: 8 }}>
+              Swipe left on a task to delete it.
+            </T>
+          </View>
+        }
+        renderSectionHeader={({ section }) => (
+          <View style={styles.sectionHead} accessibilityRole="header">
+            <T v="heading">{section.title}</T>
+            <View style={[styles.dashed, { borderColor: c.inkFaded }]} />
+            <T v="label" tone="faded">{`${section.done}/${section.data.length} done`}</T>
           </View>
         )}
-        contentContainerStyle={styles.listContent}
+        renderItem={({ item, index }) => <ArchiveRow task={item} tilt={index % 3 === 1 ? -0.5 : 0} />}
+        ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
         ListEmptyComponent={
           <View style={styles.empty}>
-            <Ionicons name="archive-outline" size={60} color="#E5E7EB" />
-            <Text style={styles.emptyText}>No history found</Text>
+            <Doodle name="archive" color={c.inkFaded} size={48} />
+            <T tone="faded">Finished and past tasks will collect here.</T>
           </View>
         }
       />
-      <FloatingAddButton/>
-    </View>
+    </Screen>
   );
-};
+}
 
 const styles = StyleSheet.create({
-
-  container: {
-    flex: 1,
-    backgroundColor: COLORS.paper
-  },
-
-  listContent: {
-    paddingBottom: 50
-  },
-
-  sectionHeader: {
-    backgroundColor: COLORS.paper,
-    paddingHorizontal: 20,
-    paddingVertical: 10
-  },
-
-  sectionTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: COLORS.ink,
-    textTransform: 'uppercase'
-  },
-
-  taskCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: COLORS.white,
-    marginHorizontal: 16,
-    marginBottom: 10,
-    padding: 18,
-    borderRadius: 0, borderWidth: 3, borderColor: COLORS.ink, ...BRUTAL_SHADOW,
-  },
-
-  iconContainer: {
-    marginRight: 14
-  },
-
-  content: {
-    flex: 1
-  },
-
-  taskTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: COLORS.ink
-  },
-
-  timeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 4
-  },
-
-  taskTime: {
-    fontSize: 12,
-    color: '#6B7280',
-    marginLeft: 4
-  },
-  metaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 6,
-  },
-  metaText: {
-    fontSize: 12,
-    color: '#6B7280',
-    marginLeft: 4,
-    maxWidth: '90%',
-  },
-
-  deleteSwipe: {
-    backgroundColor: '#EF4444',
-    justifyContent: 'center',
-    alignItems: 'center',
-    width: 90,
-    borderRadius: 16,
-    marginHorizontal: 16,
-    marginBottom: 10
-  },
-
-  deleteText: {
-    color: '#fff',
-    fontWeight: '600',
-    fontSize: 12,
-    marginTop: 4
-  },
-
-  empty: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginTop: 100
-  },
-
-  emptyText: {
-    color: '#9CA3AF',
-    marginTop: 10,
-    fontSize: 16
-  }
-
+  content: { paddingHorizontal: 20, paddingBottom: 48 },
+  sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 22, marginBottom: 10 },
+  dashed: { flex: 1, borderTopWidth: 1.5, borderStyle: 'dashed', opacity: 0.5 },
+  card: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 2, paddingHorizontal: 12, paddingVertical: 10, minHeight: 56, overflow: 'hidden' },
+  tagEdge: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 5 },
+  status: { width: 26, alignItems: 'center' },
+  meta: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  stampWrap: { justifyContent: 'center', paddingHorizontal: 14 },
+  stamp: { borderWidth: 2.5, paddingHorizontal: 10, paddingVertical: 4, transform: [{ rotate: '-6deg' }], borderTopLeftRadius: 8, borderTopRightRadius: 4, borderBottomRightRadius: 10, borderBottomLeftRadius: 5 },
+  empty: { alignItems: 'center', gap: 10, paddingTop: 60 },
 });
-
-export default Past;

@@ -1,16 +1,26 @@
 import React from 'react';
-import { TouchableOpacity, StyleSheet } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Pressable, StyleSheet } from 'react-native';
+import { hardShadow, useSketchTheme } from '@/constants/theme';
 import { useTaskStore } from '@/store/tasksStore';
-import { COLORS, BRUTAL_SHADOW } from '@/constants/theme';
+import { Doodle } from './sketch';
 
-const FloatingAddButton = () => {
-  const openAddTask = useTaskStore((state) => state.openAddTask);
-
+/** Ballpoint-blue add button. Opens a new task, preset to `day` when given (Plan tab). */
+const FloatingAddButton = ({ day }: { day?: string }) => {
+  const { c } = useSketchTheme();
+  const openAddTask = useTaskStore((s) => s.openAddTask);
   return (
-    <TouchableOpacity style={styles.fab} onPress={openAddTask}>
-      <Ionicons name="add" size={28} color={COLORS.ink} />
-    </TouchableOpacity>
+    <Pressable
+      onPress={() => openAddTask(day)}
+      accessibilityRole="button"
+      accessibilityLabel="Add a task"
+      style={({ pressed }) => [
+        styles.fab,
+        { backgroundColor: c.ballpoint, borderColor: c.ink },
+        pressed ? { transform: [{ translateX: 3 }, { translateY: 3 }] } : hardShadow(c.shadow, 3),
+      ]}
+    >
+      <Doodle name="plus" color={c.onBallpoint} size={30} strokeWidth={2.8} />
+    </Pressable>
   );
 };
 
@@ -18,16 +28,16 @@ const styles = StyleSheet.create({
   fab: {
     position: 'absolute',
     right: 20,
-    bottom: 30,
-    backgroundColor: COLORS.lemon,
-    width: 62,
-    height: 62,
-    borderRadius: 0,
-    borderWidth: 3,
-    borderColor: COLORS.ink,
-    justifyContent: 'center',
+    bottom: 20,
+    width: 60,
+    height: 60,
+    borderWidth: 2,
     alignItems: 'center',
-    ...BRUTAL_SHADOW,
+    justifyContent: 'center',
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 26,
+    borderBottomRightRadius: 34,
+    borderBottomLeftRadius: 24,
   },
 });
 
