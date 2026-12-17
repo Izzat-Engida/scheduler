@@ -7,7 +7,7 @@ import { useFonts, Kalam_400Regular, Kalam_700Bold } from '@expo-google-fonts/ka
 import { PatrickHand_400Regular } from '@expo-google-fonts/patrick-hand';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { initDataBase } from '@/database/db';
+import { getTimeLogs, initDataBase } from '@/database/db';
 import { useTaskStore } from '@/store/tasksStore';
 import { useFocusStore } from '@/store/focusStore';
 import { useCalendarStore } from '@/store/calendarStore';
@@ -43,8 +43,14 @@ export default function RootLayout() {
       useTaskStore.getState().refreshTasks();
       useCalendarStore.getState().loadEvents();
     };
+    // The widget can start or stop the timer (and log time) while the app is in the background.
+    const onActive = async () => {
+      refresh();
+      await useFocusStore.getState().restore();
+      useTaskStore.setState({ timeLogs: await getTimeLogs() });
+    };
     const interval = setInterval(refresh, 60000);
-    const sub = AppState.addEventListener('change', (state) => state === 'active' && refresh());
+    const sub = AppState.addEventListener('change', (state) => state === 'active' && onActive());
     return () => {
       clearInterval(interval);
       sub.remove();

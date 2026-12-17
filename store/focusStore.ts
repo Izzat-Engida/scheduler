@@ -1,20 +1,16 @@
 import { create } from 'zustand';
-import { getSetting, setSetting } from '@/database/db';
 import { clearFocusNotifications, showFocusNotifications } from '@/services/notifications';
+import { FocusSession, beginSession, endSession, endsAt, readSession, writeSession } from '@/services/focusSession';
+import { setWidgetSession } from '@/services/widget';
+import { getTimeLogs } from '@/database/db';
 import { useTaskStore } from './tasksStore';
 
-export type FocusSession = {
-  taskId: number | null;
-  title: string;
-  isBreak: boolean;
-  durationMs: number;
-  startedAt: number;
-  pausedAt: number | null;
-  pausedTotal: number;
-};
+export type { FocusSession } from '@/services/focusSession';
+export { elapsedMs, remainingMs } from '@/services/focusSession';
 
 type FocusStore = {
   session: FocusSession | null;
+  /** Reloads the saved session, e.g. after the widget started or stopped one while the app was in the background. */
   restore: () => Promise<void>;
   start: (taskId: number | null, title: string, minutes: number, isBreak?: boolean) => Promise<void>;
   pause: () => Promise<void>;
@@ -23,38 +19,25 @@ type FocusStore = {
   stop: (complete: boolean) => Promise<void>;
 };
 
-const KEY = 'focus_session';
-
-const persist = (session: FocusSession | null) => setSetting(KEY, session ? JSON.stringify(session) : null);
-
-export const elapsedMs = (s: FocusSession, now = Date.now()) => {
-  const until = s.pausedAt ?? now;
-  return Math.max(0, until - s.startedAt - s.pausedTotal);
+const update = async (session: FocusSession | null) => {
+  await writeSession(session);
+  setWidgetSession(session);
 };
-
-export const remainingMs = (s: FocusSession, now = Date.now()) => Math.max(0, s.durationMs - elapsedMs(s, now));
-
-const endsAt = (s: FocusSession) => Date.now() + remainingMs(s);
 
 export const useFocusStore = create<FocusStore>((set, get) => ({
   session: null,
 
   restore: async () => {
-    const raw = await getSetting(KEY);
-    if (!raw) return;
-    try {
-      set({ session: JSON.parse(raw) as FocusSession });
-    } catch {
-      await persist(null);
-    }
+    const session = await readSession();
+    set({ session });
+    setWidgetSession(session);
   },
 
   start: async (taskId, title, minutes, isBreak = false) => {
     if (get().session) await get().stop(false);
-    const session: FocusSession = { taskId, title, isBreak, durationMs: minutes * 60 * 1000, startedAt: Date.now(), pausedAt: null, pausedTotal: 0 };
+    const session = await beginSession(taskId, title, minutes, isBreak);
     set({ session });
-    await persist(session);
-    await showFocusNotifications(title, endsAt(session), isBreak);
+    setWidgetSession(session);
   },
 
   pause: async () => {
@@ -62,7 +45,7 @@ export const useFocusStore = create<FocusStore>((set, get) => ({
     if (!s || s.pausedAt) return;
     const session = { ...s, pausedAt: Date.now() };
     set({ session });
-    await persist(session);
+    await update(session);
     await clearFocusNotifications();
   },
 
@@ -71,7 +54,7 @@ export const useFocusStore = create<FocusStore>((set, get) => ({
     if (!s || !s.pausedAt) return;
     const session = { ...s, pausedTotal: s.pausedTotal + (Date.now() - s.pausedAt), pausedAt: null };
     set({ session });
-    await persist(session);
+    await update(session);
     await showFocusNotifications(session.title, endsAt(session), session.isBreak);
   },
 
@@ -79,12 +62,9 @@ export const useFocusStore = create<FocusStore>((set, get) => ({
     const s = get().session;
     if (!s) return;
     set({ session: null });
-    await persist(null);
-    await clearFocusNotifications();
-    if (!s.isBreak) {
-      const seconds = Math.min(elapsedMs(s), s.durationMs) / 1000;
-      await useTaskStore.getState().logTime(s.taskId, s.startedAt, Date.now(), seconds);
-      if (complete && s.taskId) await useTaskStore.getState().setCompleted(s.taskId, true);
-    }
+    setWidgetSession(null);
+    await endSession(s, complete);
+    useTaskStore.setState({ timeLogs: await getTimeLogs() });
+    if (complete && s.taskId) await useTaskStore.getState().refreshTasks();
   },
 }));
