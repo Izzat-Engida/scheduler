@@ -1,6 +1,7 @@
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
+import { getSetting, setSetting } from '@/database/db';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -101,11 +102,24 @@ export const clearFocusNotifications = async () => {
   }
 };
 
+const EXACT_ALARM_ASKED = 'exact_alarm_asked';
+
+/**
+ * Without exact-alarm access, Android 12+ schedules reminders with inexact alarms that can fire
+ * many minutes late. Android 14+ does not grant it on install, so send the user to the settings
+ * screen once; after that, respect their choice instead of reopening settings on every launch.
+ */
+const ensureExactAlarms = async () => {
+  if (Platform.OS !== 'android') return;
+  const current = await Notifications.getExactAlarmPermissionsAsync();
+  if (current.granted) return;
+  if (await getSetting(EXACT_ALARM_ASKED)) return;
+  await setSetting(EXACT_ALARM_ASKED, '1');
+  await Notifications.requestExactAlarmPermissionsAsync();
+};
+
 export const configureNotifications = async () => {
   try {
-    const permissions = await Notifications.getPermissionsAsync();
-    if (!permissions.granted) await Notifications.requestPermissionsAsync();
-
     // Expo Go's Android client does not expose the native channel manager.
     if (Platform.OS === 'android' && Constants.appOwnership !== 'expo') {
       await Notifications.setNotificationChannelAsync('default', {
@@ -116,7 +130,16 @@ export const configureNotifications = async () => {
         sound: 'default',
       });
     }
+
+    const permissions = await Notifications.getPermissionsAsync();
+    if (!permissions.granted) await Notifications.requestPermissionsAsync();
   } catch (error) {
     console.warn('[NOTIF] Notification setup is unavailable in this client:', error);
+  }
+
+  try {
+    await ensureExactAlarms();
+  } catch (error) {
+    console.warn('[NOTIF] Could not get exact alarm access; reminders may arrive late:', error);
   }
 };

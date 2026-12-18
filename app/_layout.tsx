@@ -27,6 +27,8 @@ export default function RootLayout() {
     const setup = async () => {
       try {
         await initDataBase();
+        // Permission, channel and exact-alarm access must be in place before loadAll() schedules reminders.
+        await configureNotifications();
         await useTaskStore.getState().loadAll();
         await useFocusStore.getState().restore();
         await useCalendarStore.getState().restore();
@@ -34,7 +36,6 @@ export default function RootLayout() {
         console.error('[SETUP] Could not load data:', error);
         useTaskStore.setState({ ready: true });
       }
-      await configureNotifications();
     };
     setup();
 
